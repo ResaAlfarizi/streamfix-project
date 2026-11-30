@@ -1,0 +1,3 @@
+# Folder ini diisi oleh script setup-test-data.sh saat deploy di VM.
+# Jalankan dari root project: bash scripts/setup-test-data.sh
+# File yang dibutuhkan: test-video.mp4, sample-1.mp4, sample-2.mp4 (masing-masing 5MB)

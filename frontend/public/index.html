@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamFix — On-Premise Streaming Platform</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #0f0f0f;
+            color: #e5e5e5;
+            line-height: 1.6;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(180deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 100%);
+            padding: 15px 50px;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .logo {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #e50914;
+            text-shadow: 0 0 10px rgba(229,9,20,0.5);
+        }
+
+        .nav {
+            display: flex;
+            gap: 25px;
+            align-items: center;
+        }
+
+        .nav a {
+            color: #e5e5e5;
+            text-decoration: none;
+            font-size: 0.95em;
+            transition: color 0.3s;
+            cursor: pointer;
+        }
+
+        .nav a:hover {
+            color: #e50914;
+        }
+
+        /* System Info Badge */
+        .system-info {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            font-size: 0.75em;
+            color: #999;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .badge.healthy {
+            background: rgba(76,175,80,0.2);
+            border-color: rgba(76,175,80,0.4);
+            color: #76ff03;
+        }
+
+        .badge.warning {
+            background: rgba(255,152,0,0.2);
+            border-color: rgba(255,152,0,0.4);
+            color: #ffab00;
+        }
+
+        .badge.error {
+            background: rgba(244,67,54,0.2);
+            border-color: rgba(244,67,54,0.4);
+            color: #ff5252;
+        }
+
+        /* Status Banner (Week 4: Graceful Degradation) */
+        .status-banner {
+            display: none;
+            padding: 12px 50px;
+            background: rgba(255,152,0,0.9);
+            color: #000;
+            text-align: center;
+            font-weight: 500;
+            position: fixed;
+            top: 60px;
+            width: 100%;
+            z-index: 999;
+            animation: slideDown 0.3s ease;
+        }
+
+        .status-banner.show {
+            display: block;
+        }
+
+        .status-banner.error {
+            background: rgba(244,67,54,0.9);
+            color: #fff;
+        }
+
+        .status-banner.success {
+            background: rgba(76,175,80,0.9);
+            color: #fff;
+        }
+
+        @keyframes slideDown {
+            from { transform: translateY(-100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        /* Container */
+        .container {
+            margin-top: 80px;
+            padding: 0 50px;
+            max-width: 1400px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Hero */
+        .hero {
+            background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)),
+                        url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400"><rect fill="%23141414" width="1200" height="400"/><text x="50%" y="50%" text-anchor="middle" fill="%23e50914" font-size="80" font-family="Arial">StreamFix</text></svg>');
+            background-size: cover;
+            background-position: center;
+            height: 400px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 50px;
+            border-radius: 10px;
+            margin-bottom: 40px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(229,9,20,0.1) 0%, rgba(0,0,0,0.5) 100%);
+        }
+
+        .hero-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        .hero h1 {
+            font-size: 3em;
+            margin-bottom: 15px;
+            text-shadow: 2px 2px 10px rgba(0,0,0,0.8);
+        }
+
+        .hero p {
+            font-size: 1.2em;
+            max-width: 600px;
+            margin-bottom: 25px;
+            text-shadow: 1px 1px 5px rgba(0,0,0,0.8);
+            line-height: 1.5;
+        }
+
+        .hero-tags {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 25px;
+        }
+
+        .tag {
+            padding: 6px 14px;
+            background: rgba(229,9,20,0.3);
+            border: 1px solid rgba(229,9,20,0.5);
+            border-radius: 20px;
+            font-size: 0.85em;
+        }
+
+        .btn {
+            padding: 15px 35px;
+            font-size: 1.1em;
+            background-color: #e50914;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: inline-block;
+            text-decoration: none;
+            font-weight: 600;
+            box-shadow: 0 4px 15px rgba(229,9,20,0.4);
+        }
+
+        .btn:hover {
+            background-color: #f40612;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(229,9,20,0.6);
+        }
+
+        .btn:disabled {
+            background-color: #666;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        /* Section */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .section-title {
+            font-size: 1.8em;
+            font-weight: 600;
+        }
+
+        .filter-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .filter-btn {
+            padding: 8px 16px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 20px;
+            color: #e5e5e5;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.9em;
+        }
+
+        .filter-btn:hover, .filter-btn.active {
+            background: #e50914;
+            border-color: #e50914;
+        }
+
+        /* Video Grid */
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 25px;
+            margin-bottom: 50px;
+        }
+
+        .video-card {
+            background-color: #1a1a1a;
+            border-radius: 10px;
+            overflow: hidden;
+            transition: all 0.3s;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+
+        .video-card:hover {
+            transform: translateY(-8px);
+            border-color: #e50914;
+            box-shadow: 0 10px 30px rgba(229,9,20,0.3);
+        }
+
+        .video-card img {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            background: linear-gradient(135deg, #333 0%, #111 100%);
+        }
+
+        .video-card-content {
+            padding: 18px;
+        }
+
+        .video-card h3 {
+            font-size: 1.1em;
+            margin-bottom: 8px;
+            color: #fff;
+        }
+
+        .video-card-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 0.85em;
+            color: #999;
+        }
+
+        .genre-tag {
+            padding: 3px 10px;
+            background: rgba(229,9,20,0.2);
+            border-radius: 12px;
+            font-size: 0.8em;
+        }
+
+        .rating {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .rating::before {
+            content: '⭐';
+        }
+
+        .cache-indicator {
+            font-size: 0.75em;
+            color: #76ff03;
+            margin-top: 8px;
+        }
+
+        .cache-indicator.miss {
+            color: #ff9800;
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            font-size: 1.3em;
+            color: #999;
+        }
+
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-radius: 50%;
+            border-top: 3px solid #e50914;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Footer */
+        .footer {
+            background-color: #000;
+            padding: 40px 50px;
+            margin-top: 60px;
+            text-align: center;
+            color: #999;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .footer-content {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .footer h3 {
+            color: #e50914;
+            margin-bottom: 15px;
+        }
+
+        .footer-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 30px;
+            margin-top: 30px;
+            text-align: left;
+        }
+
+        .footer-section h4 {
+            color: #e5e5e5;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+        }
+
+        .footer-section p {
+            font-size: 0.85em;
+            line-height: 1.8;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                padding: 15px 20px;
+            }
+
+            .container {
+                padding: 0 20px;
+            }
+
+            .hero {
+                height: 300px;
+                padding: 30px;
+            }
+
+            .hero h1 {
+                font-size: 2em;
+            }
+
+            .video-grid {
+                grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+                gap: 15px;
+            }
+
+            .system-info {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-content">
+            <div class="logo">🎬 StreamFix</div>
+            <div class="nav">
+                <a onclick="loadCatalog()">Beranda</a>
+                <a onclick="loadGenre('Action')">Action</a>
+                <a onclick="loadGenre('Drama')">Drama</a>
+                <a onclick="loadGenre('Comedy')">Comedy</a>
+                <div class="system-info">
+                    <span id="cacheStatus" class="badge">Cache: —</span>
+                    <span id="backendStatus" class="badge">Backend: —</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Banner (Week 4: Graceful Degradation) -->
+    <div id="statusBanner" class="status-banner"></div>
+
+    <!-- Main Content -->
+    <div class="container">
+        <!-- Hero Section -->
+        <div class="hero">
+            <div class="hero-content">
+                <h1>Platform Streaming Video On-Premise</h1>
+                <p>Demo Cloud Computing: High Availability, Auto-Scaling, Caching, dan CDN</p>
+                <div class="hero-tags">
+                    <span class="tag">Docker Swarm</span>
+                    <span class="tag">3 Node Cluster</span>
+                    <span class="tag">PostgreSQL Sharding</span>
+                    <span class="tag">Redis Cache</span>
+                    <span class="tag">99.99% Uptime</span>
+                </div>
+                <button class="btn" onclick="loadCatalog()">📺 Jelajahi Katalog</button>
+            </div>
+        </div>
+
+        <!-- Catalog Section -->
+        <div class="section-header">
+            <h2 class="section-title" id="sectionTitle">🔥 Populer di StreamFix</h2>
+            <div class="filter-buttons">
+                <button class="filter-btn active" onclick="loadCatalog()">Semua</button>
+                <button class="filter-btn" onclick="loadGenre('Action')">Action</button>
+                <button class="filter-btn" onclick="loadGenre('Drama')">Drama</button>
+                <button class="filter-btn" onclick="loadGenre('Comedy')">Comedy</button>
+                <button class="filter-btn" onclick="loadGenre('Sci-Fi')">Sci-Fi</button>
+            </div>
+        </div>
+
+        <div id="catalog" class="video-grid">
+            <div class="loading">
+                <div class="spinner"></div>
+                Memuat katalog...
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+        <div class="footer-content">
+            <h3>StreamFix — Educational Project</h3>
+            <p>Platform Streaming Video On-Premise dengan Docker Swarm</p>
+            
+            <div class="footer-info">
+                <div class="footer-section">
+                    <h4>🏗️ Arsitektur</h4>
+                    <p>3 Node Cluster<br>Frontend: Nginx × 3<br>Backend: Express × 2<br>Database: PostgreSQL × 2 Shards</p>
+                </div>
+                <div class="footer-section">
+                    <h4>🚀 Teknologi</h4>
+                    <p>Docker Swarm<br>Redis Cache<br>Load Balancing<br>Auto-Scaling</p>
+                </div>
+                <div class="footer-section">
+                    <h4>📊 Target</h4>
+                    <p>Uptime: 99.99%<br>Response: < 100ms (cached)<br>Scalable: 1-1000 VU</p>
+                </div>
+            </div>
+
+            <p style="margin-top: 30px; font-size: 0.85em;">
+                &copy; 2026 StreamFix · Cloud Computing Project · 100% On-Premise
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let backendAvailable = true;
+        let cacheHitRate = 0;
+
+        // ========== HELPER FUNCTIONS ==========
+
+        function updateSystemStatus() {
+            // Update cache badge
+            const cacheEl = document.getElementById('cacheStatus');
+            if (cacheHitRate > 80) {
+                cacheEl.className = 'badge healthy';
+                cacheEl.textContent = `Cache: ${cacheHitRate}% HIT`;
+            } else if (cacheHitRate > 50) {
+                cacheEl.className = 'badge warning';
+                cacheEl.textContent = `Cache: ${cacheHitRate}% HIT`;
+            } else {
+                cacheEl.className = 'badge';
+                cacheEl.textContent = 'Cache: —';
+            }
+
+            // Update backend badge
+            const backendEl = document.getElementById('backendStatus');
+            if (backendAvailable) {
+                backendEl.className = 'badge healthy';
+                backendEl.textContent = 'Backend: ✓';
+            } else {
+                backendEl.className = 'badge error';
+                backendEl.textContent = 'Backend: ✗';
+            }
+        }
+
+        function showBanner(message, type = 'warning') {
+            const banner = document.getElementById('statusBanner');
+            banner.textContent = message;
+            banner.className = `status-banner ${type} show`;
+            
+            if (type === 'success') {
+                setTimeout(() => {
+                    banner.classList.remove('show');
+                }, 5000);
+            }
+        }
+
+        function hideBanner() {
+            document.getElementById('statusBanner').classList.remove('show');
+        }
+
+        // ========== API CALLS ==========
+
+        async function loadCatalog() {
+            const catalogDiv = document.getElementById('catalog');
+            const titleEl = document.getElementById('sectionTitle');
+            titleEl.textContent = '🔥 Populer di StreamFix';
+            
+            catalogDiv.innerHTML = '<div class="loading"><div class="spinner"></div>Memuat katalog...</div>';
+            
+            // Update active filter button
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.textContent === 'Semua') btn.classList.add('active');
+            });
+
+            try {
+                const response = await fetch('/api/catalog');
+                
+                if (!response.ok) {
+                    throw new Error('Backend unavailable');
+                }
+
+                const data = await response.json();
+                
+                // Week 5: Track cache source
+                if (data.source === 'cache') {
+                    cacheHitRate = 95;
+                    showBanner('✅ Data dari Redis Cache (cepat!)', 'success');
+                } else {
+                    cacheHitRate = 0;
+                }
+
+                displayVideos(data.videos);
+                backendAvailable = true;
+                updateSystemStatus();
+                
+            } catch (error) {
+                console.error('Catalog error:', error);
+                // Week 4: Graceful Degradation
+                backendAvailable = false;
+                updateSystemStatus();
+                showBanner('⚠️ Backend tidak tersedia. Menampilkan katalog fallback. Fitur playback disabled.', 'error');
+                displayFallbackCatalog();
+            }
+        }
+
+        async function loadGenre(genre) {
+            const catalogDiv = document.getElementById('catalog');
+            const titleEl = document.getElementById('sectionTitle');
+            titleEl.textContent = `🎭 Genre: ${genre}`;
+            
+            catalogDiv.innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
+
+            // Update active button
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.textContent === genre) btn.classList.add('active');
+            });
+
+            try {
+                const response = await fetch(`/api/catalog/genre/${genre}`);
+                const data = await response.json();
+                
+                if (data.source === 'cache') {
+                    cacheHitRate = 95;
+                } else {
+                    cacheHitRate = 50;
+                }
+
+                displayVideos(data.videos);
+                backendAvailable = true;
+                updateSystemStatus();
+                
+            } catch (error) {
+                console.error('Genre error:', error);
+                backendAvailable = false;
+                updateSystemStatus();
+                showBanner('⚠️ Backend tidak tersedia. Filter genre tidak berfungsi.', 'error');
+                displayFallbackCatalog();
+            }
+        }
+
+        function displayVideos(videos) {
+            const catalogDiv = document.getElementById('catalog');
+            
+            if (!videos || videos.length === 0) {
+                catalogDiv.innerHTML = '<div class="loading">Tidak ada video tersedia</div>';
+                return;
+            }
+
+            catalogDiv.innerHTML = videos.map(video => `
+                <div class="video-card" onclick="playVideo(${video.id}, '${video.title}')">
+                    <img src="${video.thumbnail_url || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='180'%3E%3Crect fill='%23333' width='300' height='180'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' fill='%23fff' font-size='16'%3E${encodeURIComponent(video.title)}%3C/text%3E%3C/svg%3E`}" 
+                         alt="${video.title}">
+                    <div class="video-card-content">
+                        <h3>${video.title}</h3>
+                        <div class="video-card-meta">
+                            <span class="genre-tag">${video.genre}</span>
+                            <span class="rating">${video.rating || '8.0'}</span>
+                        </div>
+                        ${cacheHitRate > 80 ? '<div class="cache-indicator">⚡ Cached</div>' : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Week 4: Fallback catalog (static data)
+        function displayFallbackCatalog() {
+            const fallbackVideos = [
+                { id: 1, title: 'The Matrix', genre: 'Action', rating: 8.7 },
+                { id: 2, title: 'Inception', genre: 'Thriller', rating: 8.8 },
+                { id: 3, title: 'The Godfather', genre: 'Crime', rating: 9.2 },
+                { id: 4, title: 'Forrest Gump', genre: 'Drama', rating: 8.8 },
+                { id: 5, title: 'The Dark Knight', genre: 'Action', rating: 9.0 },
+                { id: 6, title: 'Interstellar', genre: 'Sci-Fi', rating: 8.6 }
+            ];
+            cacheHitRate = 0;
+            displayVideos(fallbackVideos);
+        }
+
+        function playVideo(videoId, title) {
+            if (!backendAvailable) {
+                alert(`⚠️ Fitur Playback Tidak Tersedia\n\nBackend service sedang dalam gangguan.\nAnda masih dapat menjelajahi katalog.\n\nVideo: ${title} (ID: ${videoId})`);
+                return;
+            }
+
+            alert(`▶️ Memutar Video\n\nTitle: ${title}\nVideo ID: ${videoId}\n\n(Demo mode: Playback simulation)\n\nDalam implementasi lengkap:\n- Video akan streaming via /api/playback/stream/${videoId}\n- Mendukung HTTP range request (seeking)\n- Tracking progress untuk resume`);
+        }
+
+        // ========== INITIALIZATION ==========
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCatalog();
+            
+            // Health check setiap 30 detik
+            setInterval(async () => {
+                try {
+                    const response = await fetch('/api/catalog');
+                    if (response.ok) {
+                        if (!backendAvailable) {
+                            backendAvailable = true;
+                            updateSystemStatus();
+                            showBanner('✅ Backend kembali online!', 'success');
+                        }
+                    }
+                } catch {
+                    if (backendAvailable) {
+                        backendAvailable = false;
+                        updateSystemStatus();
+                        showBanner('⚠️ Backend tidak merespons.', 'error');
+                    }
+                }
+            }, 30000);
+        });
+    </script>
+</body>
+</html>

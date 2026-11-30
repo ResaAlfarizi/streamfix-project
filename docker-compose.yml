@@ -1,0 +1,260 @@
+version: '3.8'
+
+# StreamFix - Docker Swarm Deployment
+# Untuk digunakan dengan: docker stack deploy -c docker-compose.yml streamfix
+
+networks:
+  streamfix-net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  postgres-shard1-data:
+  postgres-shard1-standby-data:
+  postgres-shard2-data:
+  postgres-shard2-standby-data:
+  redis-data:
+  pg-backup:
+  media-files:
+  edge-cache:
+
+services:
+  # ==================== FRONTEND - NGINX ====================
+  frontend:
+    image: streamfix-frontend:latest
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    networks:
+      - streamfix-net
+    ports:
+      - "8080:80"
+    deploy:
+      replicas: 3  # Week 1: 3 replicas distributed across nodes
+      update_config:
+        parallelism: 1
+        delay: 10s
+      restart_policy:
+        condition: on-failure
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: '0.5'  # Week 3: Resource limits
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # ==================== BACKEND - EXPRESS/NODE.JS ====================
+  backend:
+    image: streamfix-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    networks:
+      - streamfix-net
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_SHARD1_HOST: postgres-shard1-primary
+      DB_SHARD1_PORT: 5432
+      DB_SHARD1_NAME: streamfix_shard1
+      DB_SHARD1_USER: streamfix
+      DB_SHARD1_PASSWORD: streamfix_password
+      DB_SHARD2_HOST: postgres-shard2-primary
+      DB_SHARD2_PORT: 5432
+      DB_SHARD2_NAME: streamfix_shard2
+      DB_SHARD2_USER: streamfix
+      DB_SHARD2_PASSWORD: streamfix_password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: super-secret-jwt-key-change-in-production
+    volumes:
+      - media-files:/app/videos
+    deploy:
+      replicas: 2  # Week 2: Start with 2, dapat di-scale
+      update_config:
+        parallelism: 1
+        delay: 10s
+      restart_policy:
+        condition: on-failure
+        max_attempts: 3
+      placement:
+        constraints:
+          - node.role == worker  # Backend hanya di worker nodes
+    depends_on:
+      - postgres-shard1-primary
+      - postgres-shard2-primary
+      - redis
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # ==================== REDIS CACHE (Week 5) ====================
+  redis:
+    image: redis:7-alpine
+    networks:
+      - streamfix-net
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager  # Redis di manager node
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ==================== POSTGRESQL SHARD 1 PRIMARY ====================
+  postgres-shard1-primary:
+    image: postgres:15-alpine
+    networks:
+      - streamfix-net
+    environment:
+      POSTGRES_DB: streamfix_shard1
+      POSTGRES_USER: streamfix
+      POSTGRES_PASSWORD: streamfix_password
+      POSTGRES_REPLICATION_USER: replicator
+      POSTGRES_REPLICATION_PASSWORD: replicator_password
+    volumes:
+      - postgres-shard1-data:/var/lib/postgresql/data
+      - ./database/init-shard1.sql:/docker-entrypoint-initdb.d/init.sql
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager  # Shard 1 primary di Node 1 (manager)
+      resources:
+        limits:
+          cpus: '0.5'  # Week 3: Resource limits
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamfix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== POSTGRESQL SHARD 1 STANDBY ====================
+  postgres-shard1-standby:
+    image: postgres:15-alpine
+    networks:
+      - streamfix-net
+    environment:
+      POSTGRES_DB: streamfix_shard1
+      POSTGRES_USER: streamfix
+      POSTGRES_PASSWORD: streamfix_password
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_PRIMARY_HOST: postgres-shard1-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: replicator
+      POSTGRES_REPLICATION_PASSWORD: replicator_password
+    volumes:
+      - postgres-shard1-standby-data:/var/lib/postgresql/data
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname != node1  # Standby di node berbeda
+    depends_on:
+      - postgres-shard1-primary
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamfix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== POSTGRESQL SHARD 2 PRIMARY ====================
+  postgres-shard2-primary:
+    image: postgres:15-alpine
+    networks:
+      - streamfix-net
+    environment:
+      POSTGRES_DB: streamfix_shard2
+      POSTGRES_USER: streamfix
+      POSTGRES_PASSWORD: streamfix_password
+      POSTGRES_REPLICATION_USER: replicator
+      POSTGRES_REPLICATION_PASSWORD: replicator_password
+    volumes:
+      - postgres-shard2-data:/var/lib/postgresql/data
+      - ./database/init-shard2.sql:/docker-entrypoint-initdb.d/init.sql
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == node2  # Shard 2 primary di Node 2 (worker)
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamfix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== POSTGRESQL SHARD 2 STANDBY ====================
+  postgres-shard2-standby:
+    image: postgres:15-alpine
+    networks:
+      - streamfix-net
+    environment:
+      POSTGRES_DB: streamfix_shard2
+      POSTGRES_USER: streamfix
+      POSTGRES_PASSWORD: streamfix_password
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_PRIMARY_HOST: postgres-shard2-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: replicator
+      POSTGRES_REPLICATION_PASSWORD: replicator_password
+    volumes:
+      - postgres-shard2-standby-data:/var/lib/postgresql/data
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager  # Standby di manager node
+    depends_on:
+      - postgres-shard2-primary
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamfix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== BACKUP SERVICE (Week 1) ====================
+  backup-service:
+    image: postgres:15-alpine
+    networks:
+      - streamfix-net
+    environment:
+      BACKUP_SCHEDULE: "0 2 * * *"  # Daily at 2 AM
+      SHARD1_HOST: postgres-shard1-primary
+      SHARD2_HOST: postgres-shard2-primary
+      POSTGRES_USER: streamfix
+      POSTGRES_PASSWORD: streamfix_password
+    volumes:
+      - pg-backup:/backup
+      - ./scripts/backup.sh:/backup.sh
+    command: sh -c "chmod +x /backup.sh && crond -f -l 2"
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == node3  # Backup di Node 3

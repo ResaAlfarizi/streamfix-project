@@ -1,0 +1,159 @@
+version: '3.8'
+
+# Week 3: Resource Isolation & Docker Limits
+# Deploy di SINGLE HOST (bukan Swarm), pakai docker compose (bukan docker stack)
+# Perintah: docker compose -f week3/docker-compose-week3.yml up -d
+#
+# Tujuan: membuktikan resource limits bekerja
+#   - CPU container terbatas 0.5 core (mentok di ~50% per core)
+#   - Memory container terbatas 256 MiB
+#   - Host OS tidak hang meski 1000 VU menghantam
+
+networks:
+  streamfix-week3:
+    driver: bridge
+
+volumes:
+  postgres-week3-data:
+  redis-week3-data:
+
+services:
+  # ==================== FRONTEND ====================
+  frontend:
+    image: streamfix-frontend:latest
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    networks:
+      - streamfix-week3
+    ports:
+      - "8080:80"
+    # ⚠️ RESOURCE LIMITS - Ini yang didemonstrasikan Week 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'      # Maksimal 0.5 core CPU
+          memory: 256M     # Maksimal 256 MiB RAM
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  # ==================== BACKEND ====================
+  backend:
+    image: streamfix-backend:latest
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    networks:
+      - streamfix-week3
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_SHARD1_HOST: postgres-week3
+      DB_SHARD1_PORT: 5432
+      DB_SHARD1_NAME: streamfix_shard1
+      DB_SHARD1_USER: streamfix
+      DB_SHARD1_PASSWORD: streamfix_password
+      DB_SHARD2_HOST: postgres-week3
+      DB_SHARD2_PORT: 5432
+      DB_SHARD2_NAME: streamfix_shard1
+      DB_SHARD2_USER: streamfix
+      DB_SHARD2_PASSWORD: streamfix_password
+      REDIS_HOST: redis-week3
+      REDIS_PORT: 6379
+      JWT_SECRET: week3-demo-jwt-secret
+    # ⚠️ RESOURCE LIMITS
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    depends_on:
+      - postgres-week3
+      - redis-week3
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  # ==================== POSTGRESQL (single shard untuk week 3) ====================
+  postgres-week3:
+    image: postgres:15-alpine
+    networks:
+      - streamfix-week3
+    environment:
+      POSTGRES_DB: streamfix_shard1
+      POSTGRES_USER: streamfix
+      POSTGRES_PASSWORD: streamfix_password
+    volumes:
+      - postgres-week3-data:/var/lib/postgresql/data
+      - ../database/init-shard1.sql:/docker-entrypoint-initdb.d/init.sql
+    # ⚠️ RESOURCE LIMITS
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamfix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== REDIS ====================
+  redis-week3:
+    image: redis:7-alpine
+    networks:
+      - streamfix-week3
+    volumes:
+      - redis-week3-data:/data
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    # ⚠️ RESOURCE LIMITS
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+# ==============================================
+# CARA MENJALANKAN WEEK 3 DEMO:
+#
+# 1. Build images (dari root project):
+#    docker build -t streamfix-frontend:latest -f frontend/Dockerfile frontend/
+#    docker build -t streamfix-backend:latest  -f backend/Dockerfile  backend/
+#
+# 2. Deploy single-host:
+#    docker compose -f week3/docker-compose-week3.yml up -d
+#
+# 3. Buka monitoring:
+#    docker stats
+#
+# 4. Jalankan load test:
+#    k6 run week3/load-test-week3.js
+#
+# 5. Observe di docker stats:
+#    - Frontend CPU: mentok ~50% (tidak pernah > 50%)
+#    - Backend CPU: mentok ~50%
+#    - Database CPU: mentok ~50%
+#    - Memory: tidak melebihi 256 MiB masing-masing
+#
+# 6. Inspect resource limits:
+#    docker inspect streamfix-week3-frontend-1 | grep -A5 NanoCpus
+#
+# 7. Cleanup:
+#    docker compose -f week3/docker-compose-week3.yml down -v
+# ==============================================

@@ -1,0 +1,74 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Docker volumes (lokal, tidak perlu di-commit)
+*-data/
+volumes/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Test results
+*.jtl
+week*-summary.json
+results/
+test-results/
+
+# Backup files
+*.tar.gz
+*.sql.gz
+*.bak
+
+# Media files (dummy video besar, generate via script)
+backend/videos/*.mp4
+week6/files/*.mp4
+!week6/files/.gitkeep
+
+# Docker temp
+.dockerignore
+
+# k6 output
+summary.json
+result.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+
+# Misc
+*.pid
+*.seed
+*.pid.lock
+.npm
+.eslintcache

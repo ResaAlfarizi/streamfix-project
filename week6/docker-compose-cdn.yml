@@ -1,0 +1,73 @@
+version: '3.8'
+
+# Week 6: CDN Simulation - Origin + Edge Cache
+# Deploy: docker compose -f week6/docker-compose-cdn.yml up -d
+#
+# CARA PENGGUNAAN:
+#   1. Buat file video test dulu (dari root project):
+#      bash scripts/setup-test-data.sh
+#   2. Deploy CDN stack:
+#      docker compose -f week6/docker-compose-cdn.yml up -d
+#   3. Test langsung ke Origin:
+#      curl -I http://localhost:8082/test-video.mp4
+#   4. Test via Edge (pertama: MISS, kedua: HIT):
+#      curl -I http://localhost:8083/test-video.mp4
+#      curl -I http://localhost:8083/test-video.mp4   ← X-Cache-Status: HIT
+#   5. Load test:
+#      k6 run week6/load-test-week6.js
+
+networks:
+  cdn-net:
+    driver: bridge
+
+volumes:
+  edge-cache:
+    # Volume untuk cache file di Edge server
+    # docker stats akan tunjukkan Origin network ~0 saat Edge sudah warm
+
+services:
+  # ==================== ORIGIN SERVER ====================
+  # Melayani file video langsung dari disk (seperti storage server)
+  # Port 8082: akses langsung ke Origin (untuk perbandingan / Test A)
+  origin:
+    image: nginx:1.25-alpine
+    container_name: streamfix-origin
+    networks:
+      - cdn-net
+    ports:
+      - "8082:80"
+    volumes:
+      # File video yang akan di-serve
+      - ./files:/usr/share/nginx/html:ro
+      # Konfigurasi nginx origin
+      - ./nginx-origin.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ==================== EDGE SERVER (CDN) ====================
+  # Proxy + cache di depan Origin
+  # Port 8083: akses via Edge/CDN (untuk Test B)
+  # Header X-Cache-Status: HIT / MISS pada setiap response
+  edge:
+    image: nginx:1.25-alpine
+    container_name: streamfix-edge
+    networks:
+      - cdn-net
+    ports:
+      - "8083:80"
+    volumes:
+      # Volume untuk menyimpan file yang sudah di-cache
+      - edge-cache:/var/cache/nginx
+      # Konfigurasi nginx edge dengan proxy_cache
+      - ./nginx-edge.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      origin:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
