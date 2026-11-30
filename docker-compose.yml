@@ -28,7 +28,7 @@ services:
     networks:
       - streamfix-net
     ports:
-      - "8080:80"
+      - "8081:80"
     deploy:
       replicas: 3  # Week 1: 3 replicas distributed across nodes
       update_config:

@@ -3,23 +3,25 @@
 ## 🖥️ System Requirements
 
 ### Host Machine (Laptop)
-- **CPU**: Intel Core i5-12450H (10 cores, 12 threads) ✅
-- **RAM**: 16 GB DDR4 ✅ (akan digunakan 4GB untuk VMs, 12GB untuk host)
+- **CPU**: Intel Core i5-12450H (8 cores, 12 threads) ✅
+- **RAM**: 8 GB DDR4 ✅ (akan digunakan 5GB untuk VMs, 3GB untuk host)
 - **Storage**: 512 GB SSD ✅
-- **OS**: Windows 11 (dengan WSL2 atau VirtualBox)
+- **OS**: Windows 11 (dengan VirtualBox)
 - **Network**: Wi-Fi atau Ethernet untuk VM networking
 
+> ⚠️ **Penting:** Dengan RAM 8 GB, tutup aplikasi berat lainnya (Chrome, VSCode, game) saat menjalankan demo untuk performa optimal.
+
 ### Virtual Machine Requirements
-Karena keterbatasan RAM (16GB total), kita gunakan alokasi konservatif:
+Karena keterbatasan RAM (8GB total), kita gunakan alokasi konservatif:
 
 | Node | Role | vCPU | RAM | Storage | IP |
 |------|------|------|-----|---------|-------------|
 | Node 1 | Manager | 2 | 2 GB | 20 GB | 192.168.56.102 |
-| Node 2 | Worker | 2 | 1 GB | 20 GB | 192.168.56.105 |
-| Node 3 | Worker | 2 | 1 GB | 20 GB | 192.168.56.106 |
-| **Total** | | **6** | **4 GB** | **60 GB** | |
+| Node 2 | Worker | 2 | 1.5 GB | 20 GB | 192.168.56.105 |
+| Node 3 | Worker | 2 | 1.5 GB | 20 GB | 192.168.56.106 |
+| **Total** | | **6** | **5 GB** | **60 GB** | |
 
-**Note**: Sisa 12GB RAM untuk host OS, Docker Desktop, browser, tools, dll.
+**Note**: Sisa 3GB RAM untuk host OS, VirtualBox, browser, tools, dll.
 
 ## 📦 Prerequisites Installation
 
